@@ -497,7 +497,16 @@ Línea nueva en la lista de `SelectorTarifa`: `new TarifaEstudiante()`. Se prueb
 | (nombre 1) | | |
 | (nombre 2) | | |
 | (nombre 3) | | |
+| (nombre 4) | | |
 
 ## 9. Reflexión
 
-> Completar en máximo una página, con la experiencia propia del grupo. Preguntas guía: ¿qué patrón fue el más útil y cuál el más difícil de justificar o implementar? ¿Dónde estuvo tentador poner un `if` en vez de un patrón? ¿El Singleton era realmente necesario? ¿Qué harían distinto (por ejemplo, persistir con una base de datos detrás de `RepositorioPedidos`)?
+Integrar once patrones de diseño en un dominio puro de Java antes de conectarlo con Spring Boot permitió comprobar cómo las decisiones estructurales facilitan la evolución del software sin romper lo ya construido.
+
+**Patrón más útil:** **Strategy** (junto con **Chain of Responsibility** y **State**) aportó el mayor valor práctico al flujo principal. Encapsular cada regla de cobro en una clase independiente (`TarifaNormal`, `TarifaEnvioGratis`, `TarifaPrimerPedido`, `TarifaPremium`) y delegar la decisión en `SelectorTarifa` eliminó por completo las cadenas de condicionales por tipo de cliente o monto. De forma similar, separar cada validación en eslabones de una cadena y modelar el ciclo de vida del pedido con **State** hizo que reglas complejas —como permitir el pago tanto en estado `PENDIENTE` como `CONFIRMADO` sin duplicar cobros ni permitir transiciones sobre pedidos cancelados— quedaran aisladas y fáciles de extender.
+
+**Patrón más difícil de justificar o implementar:** El **Singleton** (`ConsecutivoPedidos`) fue el más delicado de justificar. Aunque garantiza que los identificadores de pedido (desde `1001`) sean únicos en toda la aplicación, introduce estado global compartido. Por ello decidimos limitar su uso estrictamente al consecutivo e inyectar el resto de parámetros de negocio (como el monto mínimo o el máximo de platos) por constructor desde `Ensamblador`, evitando acoplamientos ocultos y facilitando las pruebas. En cuanto a implementación, coordinar la **Facade** (`ServicioPedidos`) con tantos colaboradores sin convertirla en un *God Object* exigió delegar estrictamente la construcción en `PedidoBuilder` y `CatalogoAdiciones`, y los efectos secundarios en los **Observers** (`ResumenVentas`, `AvisoRestaurante`, `AvisoRepartidor`, `CorreoSimulado`).
+
+**Dónde fue tentador usar condicionales (`if`):** En tres puntos clave: al calcular el precio de un plato con múltiples adiciones (resuelto con **Decorator**), al verificar si un pedido podía confirmarse, cancelarse o pagarse según su estado actual (resuelto con **State**), y al notificar los cambios de estado o reembolsos al resumen de ventas (resuelto con **Observer**). Mantener esos casos en clases polimórficas permitió que agregar una tarifa nueva o una adición extra requiera únicamente crear una clase y registrarla en la configuración.
+
+**Qué haríamos distinto:** En una siguiente iteración reemplazaríamos el almacenamiento en memoria (`RepositorioPedidosMemoria`) por una base de datos relacional (como PostgreSQL o H2) implementando la interfaz `RepositorioPedidos` en una capa de infraestructura externa, manteniendo intacto el paquete `dominio`. Además, complementaríamos las pruebas de consola (`App.java`) y peticiones HTTP (`pruebas.http`) con pruebas unitarias automatizadas en JUnit para verificar cada eslabón de validación y transición de estado de forma aislada.
