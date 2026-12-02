@@ -1,0 +1,88 @@
+
+=== F1. Restaurantes y carta (con Proxy de cache) ===
+  1. Burger Central 08:00 - 23:00  [ABIERTO]
+  2. Pizzeria Napoli 11:00 - 23:00  [ABIERTO]
+  3. Sushi Tokio 12:00 - 22:00  [ABIERTO]
+  4. Cafe Madrugada 05:00 - 08:00  [CERRADO]
+  Carta de Burger Central: 4 platos
+  1a consulta: 150 ms | 2 consultas siguientes: 0 ms
+  [OK ] el proxy solo consulto 1 vez al sistema externo
+  [OK ] la cache respondio 2 veces
+
+=== F2. Pedido exitoso: 2 hamburguesas con queso y papas, moto, primer pedido ===
+      >> [Restaurante Burger Central] Nuevo pedido #1001 (2 platos)
+  Pedido #1001 [PENDIENTE] en Burger Central
+    2 x Hamburguesa clasica + queso extra + porcion de papas = $54000
+    subtotal 54000 + envio 5000 - descuento 8100 + propina 0 = TOTAL 50900  (tarifa PRIMER_PEDIDO)
+  [OK ] decorator: (18000+3000+6000)*2 = 54000 de subtotal
+  [OK ] strategy: gana PRIMER_PEDIDO (54000+5000-8100 = 50900)
+  [OK ] el pedido queda PENDIENTE
+
+=== F2. Otras tarifas ===
+      >> [Restaurante Pizzeria Napoli] Nuevo pedido #1002 (1 platos)
+  [OK ] PREMIUM: envio gratis y 5% (28000 - 1400 = 26600)
+      >> [Restaurante Sushi Tokio] Nuevo pedido #1003 (2 platos)
+  [OK ] ENVIO_GRATIS desde 50000 (51000)
+      >> [Restaurante Burger Central] Nuevo pedido #1004 (1 platos)
+  [OK ] NORMAL + propina (18000 + 0 + 2000)
+
+=== F2. Errores de validacion (cadena de responsabilidad) y de datos ===
+  [OK ] monto minimo -> SolicitudInvalidaException: El valor de los platos (14000) no alcanza el monto minimo de 15000
+  [OK ] plato no disponible -> ConflictoException: El plato 'Hamburguesa BBQ' no esta disponible
+  [OK ] restaurante cerrado -> ConflictoException: El restaurante Cafe Madrugada esta cerrado (horario 05:00 - 08:00)
+  [OK ] licor sin edad -> SolicitudInvalidaException: El pedido incluye productos restringidos: indique la edad del cliente
+  [OK ] licor a menor de edad -> SolicitudInvalidaException: Los productos restringidos son para mayores de 18 anos
+  [OK ] moto sin direccion -> SolicitudInvalidaException: La entrega MOTO requiere una direccion
+  [OK ] bicicleta con 5 platos -> SolicitudInvalidaException: La bicicleta transporta maximo 4 platos
+  [OK ] mas de 10 platos -> SolicitudInvalidaException: Un pedido admite maximo 10 platos (pidio 11)
+  [OK ] tipo de entrega desconocido -> SolicitudInvalidaException: Tipo de entrega desconocido: DRON. Opciones: [MOTO, BICICLETA, RECOGER]
+  [OK ] adicion desconocida -> SolicitudInvalidaException: Adicion desconocida: caviar. Opciones: [queso, papas, salsa, bebida]
+  [OK ] plato que no esta en la carta -> RecursoNoEncontradoException: El plato 999 no esta en la carta de Burger Central
+  [OK ] restaurante inexistente -> RecursoNoEncontradoException: No existe el restaurante 99
+      >> [Restaurante Burger Central] Nuevo pedido #1005 (2 platos)
+  [OK ] licor con edad 25 se acepta
+
+=== F3/F4. Estados: PENDIENTE -> CONFIRMADO -> CANCELADO ===
+  [OK ] consultar devuelve el mismo pedido
+  [OK ] consultar pedido inexistente -> RecursoNoEncontradoException: No existe el pedido 424242
+      >> [Restaurante Burger Central] Pedido #1001 confirmado: a preparar
+      >> [Repartidor MOTO] Pedido #1001: recoger en Burger Central y llevar a Calle 53 # 10-20 (~30 min)
+  [OK ] p1 CONFIRMADO
+  [OK ] confirmar dos veces -> ConflictoException: No se puede confirmar un pedido en estado CONFIRMADO
+      >> [Restaurante Burger Central] Pedido #1001 cancelado
+      >> [Correo al cliente] Tu pedido #1001 fue cancelado
+  [OK ] p1 CANCELADO
+  [OK ] confirmar un cancelado -> ConflictoException: No se puede confirmar un pedido en estado CANCELADO
+  [OK ] pagar un cancelado -> ConflictoException: No se puede pagar un pedido en estado CANCELADO
+  [OK ] cancelar un cancelado -> ConflictoException: No se puede cancelar un pedido en estado CANCELADO
+
+=== F5. Pago con pasarela externa (Adapter) ===
+      >> [Correo al cliente] Pago recibido por $26600 (ref TX-SY-1002-40644) del pedido #1002
+      >> [Restaurante Pizzeria Napoli] Pedido #1002 confirmado: a preparar
+      >> [Repartidor MOTO] Pedido #1002: recoger en Pizzeria Napoli y llevar a Carrera 7 # 120-5 (~30 min)
+  [OK ] pagar un PENDIENTE lo confirma y guarda la referencia
+  [OK ] pagar dos veces -> ConflictoException: El pedido 1002 ya fue pagado
+  [OK ] pago rechazado por el banco -> PagoRechazadoException: Pago rechazado: Fondos insuficientes
+  [OK ] tras el rechazo el pedido sigue PENDIENTE y sin pagar
+      >> [Correo al cliente] Pago recibido por $51000 (ref TX-SY-1003-17273) del pedido #1003
+      >> [Restaurante Sushi Tokio] Pedido #1003 confirmado: a preparar
+      >> [Repartidor MOTO] Pedido #1003: recoger en Sushi Tokio y llevar a Zona T (~30 min)
+      >> [Correo al cliente] Tu pedido #1003 fue entregado. Buen provecho
+  [OK ] pGratis ENTREGADO
+  [OK ] cancelar un entregado -> ConflictoException: No se puede cancelar un pedido en estado ENTREGADO
+  [OK ] entregar un pendiente -> ConflictoException: No se puede entregar un pedido en estado PENDIENTE
+
+=== F6. Resumen (alimentado por el Observer) ===
+  Resumen[pedidosCreados=5, pedidosConfirmados=3, pedidosCancelados=1, pedidosEntregados=1, pedidosPagados=2, platosVendidos=3, ingresos=77600, pedidosPorRestaurante={Burger Central=3, Pizzeria Napoli=1, Sushi Tokio=1}]
+  [OK ] creados = 5
+  [OK ] pagados = 2 (pPremium y pGratis)
+  [OK ] platos vendidos = 3
+  [OK ] ingresos = 26600 + 51000 = 77600
+  [OK ] cancelados = 1, entregados = 1
+
+=== Reembolso: cancelar un pedido ya pagado descuenta del resumen ===
+      >> [Restaurante Pizzeria Napoli] Pedido #1002 cancelado
+      >> [Correo al cliente] Tu pedido #1002 fue cancelado
+  [OK ] ingresos baja a 51000
+
+TODAS LAS VERIFICACIONES PASARON

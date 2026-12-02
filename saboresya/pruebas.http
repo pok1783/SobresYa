@@ -1,0 +1,246 @@
+### ============================================================
+### Pruebas de SaboresYa  (IntelliJ / VS Code "REST Client" / Postman)
+### Arrancar con la hora congelada para que los resultados sean repetibles:
+###   mvn spring-boot:run -Dspring-boot.run.arguments=--saboresya.hora-fija=15:00
+### Los ids de pedido empiezan en 1001 y siguen el orden de este archivo
+### (si reinician la aplicacion, vuelven a empezar en 1001).
+### ============================================================
+
+### F1. Listar restaurantes (200). Cafe Madrugada aparece cerrado a las 15:00
+GET http://localhost:8080/api/restaurantes
+
+### F1. Carta de Burger Central (200). La 2a vez responde desde el Proxy (cache)
+GET http://localhost:8080/api/restaurantes/1/carta
+
+### F1. Carta de un restaurante que no existe (404)
+GET http://localhost:8080/api/restaurantes/99/carta
+
+### ------------------------------------------------------------
+### F2. CREAR PEDIDOS (201)
+### ------------------------------------------------------------
+
+### Pedido 1001: 2 hamburguesas con queso y papas, moto, primer pedido -> tarifa PRIMER_PEDIDO, total 50900
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{
+  "restauranteId": 1,
+  "items": [ { "platoId": 101, "cantidad": 2, "adiciones": ["queso", "papas"] } ],
+  "entrega": "MOTO",
+  "direccion": "Calle 53 # 10-20",
+  "primerPedido": true,
+  "notas": "Sin cebolla"
+}
+
+### Pedido 1002: cliente Premium -> envio gratis + 5 %, total 26600
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{
+  "restauranteId": 2,
+  "items": [ { "platoId": 201, "cantidad": 1 } ],
+  "entrega": "MOTO",
+  "direccion": "Carrera 7 # 120-5",
+  "tipoCliente": "PREMIUM"
+}
+
+### Pedido 1003: dos rolls -> supera 50000 -> tarifa ENVIO_GRATIS, total 51000
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{
+  "restauranteId": 3,
+  "items": [ { "platoId": 301 }, { "platoId": 302 } ],
+  "entrega": "MOTO",
+  "direccion": "Zona T, local 12"
+}
+
+### Pedido 1004: recoger en el local con propina -> NORMAL, total 20000
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{
+  "restauranteId": 1,
+  "items": [ { "platoId": 101, "cantidad": 1 } ],
+  "entrega": "RECOGER",
+  "propina": 2000
+}
+
+### Pedido 1005: licor con edad 25 (se acepta)
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{
+  "restauranteId": 1,
+  "items": [ { "platoId": 101 }, { "platoId": 104 } ],
+  "entrega": "RECOGER",
+  "edad": 25
+}
+
+### ------------------------------------------------------------
+### F2. CASOS DE ERROR
+### ------------------------------------------------------------
+
+### 400 monto minimo (un perro caliente = 14000 < 15000)
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 103 } ], "entrega": "RECOGER" }
+
+### 409 plato no disponible (Hamburguesa BBQ)
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 102 } ], "entrega": "RECOGER" }
+
+### 409 restaurante cerrado (Cafe Madrugada abre 05:00 - 08:00)
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 4, "items": [ { "platoId": 401, "cantidad": 2 } ], "entrega": "RECOGER" }
+
+### 400 licor sin indicar la edad
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101 }, { "platoId": 104 } ], "entrega": "RECOGER" }
+
+### 400 licor a un menor de edad
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101 }, { "platoId": 104 } ], "entrega": "RECOGER", "edad": 16 }
+
+### 400 moto sin direccion
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101 } ], "entrega": "MOTO" }
+
+### 400 bicicleta con mas de 4 platos
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101, "cantidad": 5 } ], "entrega": "BICICLETA", "direccion": "Calle 1" }
+
+### 400 mas de 10 platos en el pedido
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101, "cantidad": 11 } ], "entrega": "RECOGER" }
+
+### 400 tipo de entrega desconocido
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101 } ], "entrega": "DRON", "direccion": "Calle 1" }
+
+### 400 adicion desconocida
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 101, "adiciones": ["caviar"] } ], "entrega": "RECOGER" }
+
+### 400 pedido sin platos
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [], "entrega": "RECOGER" }
+
+### 404 plato que no esta en la carta de ese restaurante
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 1, "items": [ { "platoId": 999 } ], "entrega": "RECOGER" }
+
+### 404 restaurante inexistente
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": 99, "items": [ { "platoId": 101 } ], "entrega": "RECOGER" }
+
+### 400 JSON mal formado
+POST http://localhost:8080/api/pedidos
+Content-Type: application/json
+
+{ "restauranteId": "uno", "items": [
+
+### ------------------------------------------------------------
+### F3. CONSULTAR
+### ------------------------------------------------------------
+
+### 200
+GET http://localhost:8080/api/pedidos/1001
+
+### 404 pedido inexistente
+GET http://localhost:8080/api/pedidos/424242
+
+### 400 id con formato invalido
+GET http://localhost:8080/api/pedidos/abc
+
+### ------------------------------------------------------------
+### F4. ESTADOS: PENDIENTE -> CONFIRMADO -> CANCELADO
+### ------------------------------------------------------------
+
+### 200 PENDIENTE -> CONFIRMADO (avisa al restaurante y al repartidor)
+POST http://localhost:8080/api/pedidos/1001/confirmar
+
+### 409 confirmar de nuevo
+POST http://localhost:8080/api/pedidos/1001/confirmar
+
+### 200 CONFIRMADO -> CANCELADO
+POST http://localhost:8080/api/pedidos/1001/cancelar
+
+### 409 confirmar un pedido cancelado
+POST http://localhost:8080/api/pedidos/1001/confirmar
+
+### 409 pagar un pedido cancelado
+POST http://localhost:8080/api/pedidos/1001/pago
+
+### 409 cancelar un pedido ya cancelado
+POST http://localhost:8080/api/pedidos/1001/cancelar
+
+### 404 confirmar un pedido que no existe
+POST http://localhost:8080/api/pedidos/424242/confirmar
+
+### ------------------------------------------------------------
+### F5. PAGO (pasarela externa simulada)
+### ------------------------------------------------------------
+
+### 200 pagar el 1002 (sin cuerpo = TARJETA). Pasa a CONFIRMADO y queda con referencia TX-...
+POST http://localhost:8080/api/pedidos/1002/pago
+
+### 409 pagar dos veces
+POST http://localhost:8080/api/pedidos/1002/pago
+
+### 402 pago rechazado por el banco (el pedido 1003 sigue PENDIENTE)
+POST http://localhost:8080/api/pedidos/1003/pago
+Content-Type: application/json
+
+{ "medioPago": "TARJETA_SIN_FONDOS" }
+
+### 200 pagar el 1003 con otra tarjeta
+POST http://localhost:8080/api/pedidos/1003/pago
+Content-Type: application/json
+
+{ "medioPago": "TARJETA" }
+
+### 200 entregar el 1003 (CONFIRMADO -> ENTREGADO)
+POST http://localhost:8080/api/pedidos/1003/entregar
+
+### 409 cancelar un pedido entregado
+POST http://localhost:8080/api/pedidos/1003/cancelar
+
+### 409 entregar un pedido que sigue PENDIENTE (1004)
+POST http://localhost:8080/api/pedidos/1004/entregar
+
+### ------------------------------------------------------------
+### F6. RESUMEN (200)
+### ------------------------------------------------------------
+GET http://localhost:8080/api/resumen
+
+### Reembolso: cancelar el 1002 (ya pagado) descuenta ingresos y platos vendidos
+POST http://localhost:8080/api/pedidos/1002/cancelar
+
+###
+GET http://localhost:8080/api/resumen
